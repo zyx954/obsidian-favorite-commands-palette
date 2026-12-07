@@ -2,6 +2,8 @@
 
 A separate command palette that lists only the commands you pick.
 
+![Screenshot](assets/screenshot.png)
+
 - **Only your favorites**: the palette shows the commands you chose, not every command in the vault.
 - **Aliases**: give a command a shorter or clearer name; search matches the alias, or the command name when no alias is set.
 - **Groups and tags**: sort favorites into groups (Editing, Navigation and Capture to start with) and filter the palette by group.
