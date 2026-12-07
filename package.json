@@ -1,0 +1,13 @@
+{
+  "name": "favorite-commands-palette",
+  "version": "0.2.9",
+  "description": "Open a separate command palette that lists only the commands you pick, with aliases, groups, tags, weights and a recently used section.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "build": "node --check main.js",
+    "test": "node --check main.js"
+  },
+  "author": "Marshall",
+  "license": "MIT"
+}
