@@ -310,22 +310,6 @@ function fuzzyMatch(text, query) {
   return FUZZY_MATCH_BASE + Math.min(score, SUBSTRING_MATCH_SCORE - FUZZY_MATCH_BASE - 1);
 }
 
-function buildSearchText(item, settings) {
-  const parts = [
-    item.displayName,
-    item.pluginName,
-    item.config.id,
-    item.config.alias ?? "",
-    item.config.group ?? "",
-    ...(item.config.tags ?? [])
-  ];
-  if (item.config.group) {
-    const group = settings.groups[item.config.group];
-    if (group?.name) parts.push(group.name);
-  }
-  return parts.join(" ");
-}
-
 function buildFavoriteItems(app, settings, options) {
   const includeDisabled = options?.includeDisabled ?? false;
   const includeMissing = options?.includeMissing ?? settings.showMissingCommands;
@@ -561,7 +545,7 @@ class AddCommandModal extends Modal {
     });
 
     this.renderList();
-    setTimeout(() => this.searchInput.focus(), 10);
+    window.setTimeout(() => this.searchInput.focus(), 10);
   }
 
   onClose() {
@@ -862,7 +846,7 @@ class FavoriteCommandsModal extends Modal {
     });
 
     this.render();
-    setTimeout(() => this.searchInput.focus(), 10);
+    window.setTimeout(() => this.searchInput.focus(), 10);
   }
 
   onClose() {
@@ -911,7 +895,7 @@ class FavoriteCommandsModal extends Modal {
     } else if (evt.key === "Enter") {
       evt.preventDefault();
       const item = this.items[Math.max(this.selectedIndex, 0)];
-      if (item) this.executeItem(item);
+      if (item) void this.executeItem(item);
     } else if (evt.key === "Escape") {
       evt.preventDefault();
       this.close();
@@ -1074,7 +1058,7 @@ class FavoriteCommandsModal extends Modal {
     row.addEventListener("dblclick", (evt) => {
       evt.preventDefault();
       this.selectItem(index);
-      this.executeItem(item);
+      void this.executeItem(item);
     });
 
     const titleRow = row.createDiv({ cls: "fcp-item-title-row" });
@@ -1177,7 +1161,8 @@ class FavoriteCommandsSettingTab extends PluginSettingTab {
     const exists = config.id in getCommandsRegistry(this.app).commands;
 
     const wrapper = containerEl.createDiv({ cls: "fcp-settings-item" });
-    wrapper.createEl("h4", {
+    wrapper.createDiv({
+      cls: "fcp-settings-card-title",
       text: `${config.alias || displayName}${!exists ? " (Missing)" : ""}`
     });
     wrapper.createDiv({
@@ -1346,7 +1331,7 @@ class FavoriteCommandsSettingTab extends PluginSettingTab {
   renderGroupItem(id, group) {
     const { containerEl } = this;
     const wrapper = containerEl.createDiv({ cls: "fcp-settings-group" });
-    wrapper.createEl("h4", { text: id });
+    wrapper.createDiv({ cls: "fcp-settings-card-title", text: id });
 
     new Setting(wrapper)
       .setName("Name")
