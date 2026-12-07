@@ -5,7 +5,7 @@ A separate command palette that lists only the commands you pick.
 - **Only your favorites**: the palette shows the commands you chose, not every command in the vault.
 - **Aliases**: give a command a shorter or clearer name; search matches the alias, or the command name when no alias is set.
 - **Groups and tags**: sort favorites into groups (Editing, Navigation and Capture to start with) and filter the palette by group.
-- **Weights**: nudge commands you use most toward the top of search results.
+- **Weights**: among equally good search matches, commands with a higher weight come first, then recently used ones.
 - **Recently used**: the last three commands you ran appear first.
 - **Missing commands**: favorites whose plugin is disabled are hidden or marked as missing, and never deleted automatically.
 - Works on desktop and mobile.

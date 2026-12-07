@@ -1,7 +1,7 @@
 {
   "id": "favorite-commands-palette",
   "name": "Favorite Commands Palette",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "minAppVersion": "1.5.0",
   "description": "Open a separate command palette that lists only the commands you pick, with aliases, groups, tags, weights and a recently used section.",
   "author": "Marshall",

@@ -239,6 +239,15 @@ const CORE_COMMAND_PLUGIN_IDS = new Set([
   "properties"
 ]);
 
+function isCorePluginId(app, pluginId) {
+  const internal = app.internalPlugins;
+  if (!internal) return false;
+  if (typeof internal.getPluginById === "function" && internal.getPluginById(pluginId)) {
+    return true;
+  }
+  return Boolean(internal.plugins && Object.prototype.hasOwnProperty.call(internal.plugins, pluginId));
+}
+
 function getPluginDisplayName(app, commandId) {
   const pluginId = getCommandPluginId(commandId);
   if (!pluginId) {
@@ -250,9 +259,12 @@ function getPluginDisplayName(app, commandId) {
     return manifest.name;
   }
 
+  // Core plugins (File explorer, Daily notes, ...) ship with Obsidian, so label
+  // them like the other built-in commands instead of showing a raw plugin id.
   if (
     CORE_COMMAND_PLUGIN_IDS.has(pluginId) ||
-    pluginId.startsWith("obsidian")
+    pluginId.startsWith("obsidian") ||
+    isCorePluginId(app, pluginId)
   ) {
     return "Obsidian";
   }
@@ -266,6 +278,8 @@ function getPluginDisplayName(app, commandId) {
 
 const EXACT_MATCH_SCORE = 1000;
 const PREFIX_MATCH_SCORE = 500;
+const WORD_PREFIX_MATCH_SCORE = 300;
+const SUBSTRING_MATCH_SCORE = 200;
 const FUZZY_MATCH_BASE = 100;
 
 function normalizeQuery(query) {
@@ -277,6 +291,11 @@ function fuzzyMatch(text, query) {
   const lower = text.toLowerCase();
   if (lower === query) return EXACT_MATCH_SCORE;
   if (lower.startsWith(query)) return PREFIX_MATCH_SCORE;
+  // A word inside the name starts with the query ("note" in "Today's note").
+  if (/[\s\-_/:.(]/.test(lower) && lower.split(/[\s\-_/:.(]+/).some((word) => word.startsWith(query))) {
+    return WORD_PREFIX_MATCH_SCORE;
+  }
+  if (lower.includes(query)) return SUBSTRING_MATCH_SCORE;
 
   let score = 0;
   let queryIndex = 0;
@@ -287,7 +306,8 @@ function fuzzyMatch(text, query) {
     }
   }
   if (queryIndex < query.length) return 0;
-  return FUZZY_MATCH_BASE + score;
+  // Keep fuzzy matches below the substring tier however long the query is.
+  return FUZZY_MATCH_BASE + Math.min(score, SUBSTRING_MATCH_SCORE - FUZZY_MATCH_BASE - 1);
 }
 
 function buildSearchText(item, settings) {
@@ -347,6 +367,12 @@ function searchFavoriteCommands(items, query, settings, groupFilter) {
     return filtered.sort(comparePrimaryNames);
   }
 
+  const recentIds = settings.recentCommandIds ?? [];
+  const recentRank = (item) => {
+    const index = recentIds.indexOf(item.config.id);
+    return index === -1 ? Number.POSITIVE_INFINITY : index;
+  };
+
   const scored = [];
   for (const item of filtered) {
     const alias = item.config.alias?.trim() ?? "";
@@ -354,17 +380,40 @@ function searchFavoriteCommands(items, query, settings, groupFilter) {
     const primary = alias || item.displayName || item.config.id || "";
     const searchScore = fuzzyMatch(primary, normalizedQuery);
     if (searchScore > 0) {
-      scored.push({
-        ...item,
-        searchScore: searchScore + (item.config.weight ?? 0) * 0.1
-      });
+      scored.push({ ...item, searchScore });
     }
   }
 
-  return scored.sort((a, b) => {
-    const byScore = b.searchScore - a.searchScore;
-    return byScore !== 0 ? byScore : comparePrimaryNames(a, b);
-  });
+  return scored.sort((a, b) => compareSearchResults(a, b, recentRank));
+}
+
+/**
+ * Ranking: the kind of match comes first (exact, prefix, word, substring,
+ * fuzzy); among equally good matches a higher weight wins, then the more
+ * recently used command, then the closer fuzzy match, then the name.
+ */
+function compareSearchResults(a, b, recentRank) {
+  const byTier = getMatchTier(b.searchScore) - getMatchTier(a.searchScore);
+  if (byTier !== 0) return byTier;
+
+  const byWeight = (b.config.weight ?? 0) - (a.config.weight ?? 0);
+  if (byWeight !== 0) return byWeight;
+
+  const rankA = recentRank(a);
+  const rankB = recentRank(b);
+  if (rankA !== rankB) return rankA < rankB ? -1 : 1;
+
+  const byScore = b.searchScore - a.searchScore;
+  return byScore !== 0 ? byScore : comparePrimaryNames(a, b);
+}
+
+function getMatchTier(score) {
+  if (score >= EXACT_MATCH_SCORE) return 5;
+  if (score >= PREFIX_MATCH_SCORE) return 4;
+  if (score >= WORD_PREFIX_MATCH_SCORE) return 3;
+  if (score >= SUBSTRING_MATCH_SCORE) return 2;
+  if (score >= FUZZY_MATCH_BASE) return 1;
+  return 0;
 }
 
 function getActiveGroups(settings, items) {
@@ -773,8 +822,9 @@ class FavoriteCommandsModal extends Modal {
     this.items = [];
   }
 
-  getDefaultSelectedIndex(query) {
-    return normalizeQuery(query).length > 0 ? -1 : 0;
+  getDefaultSelectedIndex() {
+    // Always start on the first result so Enter runs it right away.
+    return 0;
   }
 
   onOpen() {
@@ -860,11 +910,7 @@ class FavoriteCommandsModal extends Modal {
       }
     } else if (evt.key === "Enter") {
       evt.preventDefault();
-      if (this.selectedIndex < 0) {
-        this.selectItem(0);
-        return;
-      }
-      const item = this.items[this.selectedIndex];
+      const item = this.items[Math.max(this.selectedIndex, 0)];
       if (item) this.executeItem(item);
     } else if (evt.key === "Escape") {
       evt.preventDefault();
@@ -906,7 +952,9 @@ class FavoriteCommandsModal extends Modal {
       this.selectedIndex = -1;
       return;
     }
-    if (this.selectedIndex >= this.items.length) {
+    if (this.selectedIndex < 0) {
+      this.selectedIndex = 0;
+    } else if (this.selectedIndex >= this.items.length) {
       this.selectedIndex = this.items.length - 1;
     }
   }
@@ -1190,7 +1238,7 @@ class FavoriteCommandsSettingTab extends PluginSettingTab {
 
     new Setting(wrapper)
       .setName("Weight")
-      .setDesc("Slight boost when searching; list order uses alias/display name.")
+      .setDesc("Ranks this command higher among equally good search matches; list order uses alias/display name.")
       .addText((text) =>
         onDebouncedTextChange(
           text.setPlaceholder("0").setValue(String(config.weight ?? 0)),
