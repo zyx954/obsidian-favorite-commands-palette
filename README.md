@@ -2,6 +2,8 @@
 
 A separate command palette that lists only the commands you pick.
 
+![Demo](assets/demo.gif)
+
 ![Screenshot](assets/screenshot.png)
 
 - **Only your favorites**: the palette shows the commands you chose, not every command in the vault.
